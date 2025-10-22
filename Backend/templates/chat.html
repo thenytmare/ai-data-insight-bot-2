@@ -34,6 +34,23 @@
       .file-item:hover {
         background-color: #f8fafc;
       }
+      .typing-dots {
+        display: inline-block;
+      }
+      .typing-dots span {
+        animation: typing 1.4s infinite;
+        opacity: 0;
+      }
+      .typing-dots span:nth-child(2) {
+        animation-delay: 0.2s;
+      }
+      .typing-dots span:nth-child(3) {
+        animation-delay: 0.4s;
+      }
+      @keyframes typing {
+        0%, 60%, 100% { opacity: 0; }
+        30% { opacity: 1; }
+      }
     </style>
   </head>
   <body class="bg-slate-100 flex items-center justify-center min-h-screen">
@@ -43,6 +60,9 @@
         <div>
           <h1 class="text-xl font-bold text-slate-800">AI Data Insight Assistant</h1>
           <p class="text-sm text-slate-500">Upload files and ask questions in natural language</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input type="tel" id="phone-input" placeholder="Enter phone number" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
         </div>
         <div class="flex items-center gap-4">
           <input type="file" id="file-input" multiple accept=".csv,.xlsx,.xls,.json,.pdf" class="hidden" />
@@ -58,6 +78,14 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
             Clear All
+          </button>
+
+          <!-- Debug Session Button -->
+          <button id="debug-button" class="bg-blue-600 text-white font-semibold px-3 py-2 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-150 ease-in-out flex items-center gap-2 text-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            </svg>
+            Debug
           </button>
         </div>
       </header>
@@ -120,8 +148,8 @@
       </div>
     </div>
 
+    
     <script>
-      // Simple and robust JavaScript
       document.addEventListener('DOMContentLoaded', function() {
         console.log('🚀 Page loaded, initializing chat...');
         
@@ -131,9 +159,11 @@
         const fileInput = document.getElementById('file-input');
         const uploadButton = document.getElementById('upload-button');
         const clearButton = document.getElementById('clear-button');
+        const debugButton = document.getElementById('debug-button');
         const fileList = document.getElementById('file-list');
         const errorMessageDiv = document.getElementById('error-message');
         const sendButton = chatForm.querySelector('button[type="submit"]');
+        const phoneInput = document.getElementById('phone-input');
 
         let currentFiles = [];
 
@@ -150,7 +180,6 @@
               </div>
             `;
           } else {
-            // bot message
             messageContainer.innerHTML = `
               <div class="bg-indigo-500 text-white p-2 rounded-full flex-shrink-0 h-10 w-10 flex items-center justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -163,6 +192,27 @@
             `;
           }
           
+          chatWindow.appendChild(messageContainer);
+          chatWindow.scrollTop = chatWindow.scrollHeight;
+          return messageContainer;
+        }
+
+        // Function to add typing indicator
+        function addTypingIndicator() {
+          const messageContainer = document.createElement('div');
+          messageContainer.classList.add('flex', 'items-start', 'gap-3', 'typing-container');
+          messageContainer.innerHTML = `
+            <div class="bg-indigo-500 text-white p-2 rounded-full flex-shrink-0 h-10 w-10 flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+              </svg>
+            </div>
+            <div class="bg-slate-200 rounded-lg p-3 max-w-lg">
+              <p class="text-sm text-slate-800 typing-dots">
+                Analyzing data<span>.</span><span>.</span><span>.</span>
+              </p>
+            </div>
+          `;
           chatWindow.appendChild(messageContainer);
           chatWindow.scrollTop = chatWindow.scrollHeight;
           return messageContainer;
@@ -230,7 +280,7 @@
         // Load files from server
         async function loadFilesFromServer() {
           try {
-            console.log('Loading files from server...');
+            console.log('📋 Loading files from server...');
             const response = await fetch('/files', {
               credentials: 'include'
             });
@@ -238,11 +288,53 @@
             if (response.ok) {
               const result = await response.json();
               currentFiles = result.files || [];
+              console.log(`✅ Loaded ${currentFiles.length} files from server:`, currentFiles);
               updateFileList();
-              console.log('Loaded files:', currentFiles.length);
+              return currentFiles;
+            } else {
+              console.error('❌ Failed to load files:', response.status);
+              return [];
             }
           } catch (error) {
-            console.error('Error loading files:', error);
+            console.error('❌ Error loading files:', error);
+            return [];
+          }
+        }
+
+        // Debug session state
+        async function debugSession() {
+          try {
+            console.log('🔍 Debugging session state...');
+            
+            const debugResponse = await fetch('/debug-sessions', {
+              credentials: 'include'
+            });
+            const debugData = await debugResponse.json();
+            console.log('📊 Session Debug:', debugData);
+            
+            const filesResponse = await fetch('/files', {
+              credentials: 'include'
+            });
+            const filesData = await filesResponse.json();
+            console.log('📁 Current Files:', filesData);
+            
+            const testResponse = await fetch('/test', {
+              credentials: 'include'
+            });
+            const testData = await testResponse.json();
+            console.log('🧪 Test Endpoint:', testData);
+            
+            addMessage(`🔍 Debug Info:<br>
+              • Total Sessions: ${debugData.total_sessions}<br>
+              • Files in current session: ${testData.file_count}<br>
+              • Session ID: ${testData.session_id || 'None'}<br>
+              Check browser console for full details.`, 'bot');
+            
+            return { debug: debugData, files: filesData, test: testData };
+          } catch (error) {
+            console.error('❌ Session debug failed:', error);
+            addMessage(`❌ Debug failed: ${error.message}`, 'bot');
+            return { error: error.message };
           }
         }
 
@@ -264,6 +356,13 @@
               formData.append('files', file);
             });
 
+            // Add phone number if provided
+            const phoneNumber = phoneInput.value.trim();
+            if (phoneNumber) {
+              formData.append('phone_number', phoneNumber);
+            }
+
+            console.log('📤 Starting file upload...');
             const response = await fetch('/upload', {
               method: 'POST',
               body: formData,
@@ -282,17 +381,27 @@
             }
 
             const result = await response.json();
+            console.log('✅ Upload response:', result);
+            
             await loadFilesFromServer();
-            addMessage(`✅ Successfully uploaded ${result.files.length} file(s)! You can now ask questions about your data.`, 'bot');
+            
+            let successMessage = `✅ Successfully uploaded ${result.files.length} file(s)! You can now ask questions about your data.`;
+            if (phoneNumber && result.phone_saved) {
+              successMessage += `\n📱 Phone number ${phoneNumber} saved automatically.`;
+              phoneInput.value = ''; // Clear phone input after successful save
+            }
+            
+            addMessage(successMessage, 'bot');
             
           } catch (error) {
-            console.error('Upload error:', error);
-            // Remove uploading message
+            console.error('❌ Upload error:', error);
             const messages = chatWindow.querySelectorAll('.message-container');
             if (messages.length > 0) {
               messages[messages.length - 1].remove();
             }
             addMessage(`❌ Upload failed: ${error.message}`, 'bot');
+          } finally {
+            fileInput.value = '';
           }
         });
 
@@ -307,29 +416,29 @@
             if (response.ok) {
               currentFiles = [];
               updateFileList();
-              addMessage('All files have been cleared. You can upload new files.', 'bot');
+              addMessage('🗑️ All files have been cleared. You can upload new files.', 'bot');
+            } else {
+              throw new Error(`Clear failed: ${response.status}`);
             }
           } catch (error) {
-            console.error('Clear files error:', error);
-            addMessage(`Error clearing files: ${error.message}`, 'bot');
+            console.error('❌ Clear files error:', error);
+            addMessage(`❌ Error clearing files: ${error.message}`, 'bot');
           }
         });
 
-        // Chat form submission
+        // Debug button
+        debugButton.addEventListener('click', async () => {
+          await debugSession();
+        });
+
+
+        // Chat form submission - USING DEBUG ENDPOINT
         chatForm.addEventListener('submit', async (e) => {
           e.preventDefault();
 
           const messageText = messageInput.value.trim();
           if (!messageText) {
             errorMessageDiv.textContent = 'Please enter a question.';
-            return;
-          }
-
-          // Reload files to ensure we have current state
-          await loadFilesFromServer();
-          
-          if (currentFiles.length === 0) {
-            errorMessageDiv.textContent = 'Please upload files first before asking questions.';
             return;
           }
 
@@ -340,36 +449,38 @@
           messageInput.value = '';
           sendButton.disabled = true;
 
-          // Add loading message
-          const loadingMessage = addMessage('Analyzing your data...', 'bot');
+          const typingIndicator = addTypingIndicator();
 
           try {
             const formData = new FormData();
             formData.append('question', messageText);
 
-            const response = await fetch('/chat', {
+            console.log('💬 Sending to debug endpoint...');
+            
+            // Use debug endpoint for now
+            const response = await fetch('/chat-debug', {
               method: 'POST',
               body: formData,
               credentials: 'include'
             });
 
-            // Remove loading message
-            loadingMessage.remove();
+            typingIndicator.remove();
+
+            const responseData = await response.json();
 
             if (!response.ok) {
-              const errorData = await response.json();
-              throw new Error(errorData.detail || `HTTP error: ${response.status}`);
+              throw new Error(JSON.stringify(responseData));
             }
 
-            const data = await response.json();
-            addMessage(data.response, 'bot');
+            console.log('✅ Debug chat response:', responseData);
+            addMessage(responseData.response, 'bot');
+            
           } catch (error) {
-            console.error('Chat error:', error);
-            // Ensure loading message is removed
-            if (loadingMessage && loadingMessage.parentNode) {
-              loadingMessage.remove();
+            console.error('❌ Chat error:', error);
+            if (typingIndicator && typingIndicator.parentNode) {
+              typingIndicator.remove();
             }
-            addMessage(`Sorry, I encountered an error: ${error.message}`, 'bot');
+            addMessage(`❌ Error: ${error.message}`, 'bot');
           } finally {
             sendButton.disabled = false;
             messageInput.focus();
@@ -377,8 +488,15 @@
         });
 
         // Initialize
+        console.log('🔧 Initializing chat interface...');
         loadFilesFromServer();
         updateFileList();
+        
+        // Test initial connection
+        fetch('/test', { credentials: 'include' })
+          .then(response => response.json())
+          .then(data => console.log('✅ Backend connection test:', data))
+          .catch(error => console.error('❌ Backend connection failed:', error));
         
         console.log('✅ Chat interface initialized successfully');
       });
